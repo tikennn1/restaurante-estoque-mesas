@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restaurante - Estoque e Mesas</title>
+<style>
+  :root { --car:#1f2937; --acc:#ea580c; --amb:#b45309; --teal:#0f766e; --bg:#f9fafb; --line:#e5e7eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Arial, sans-serif; background:var(--bg); color:var(--car); }
+  header { background:var(--car); color:#fff; padding:18px 24px; border-bottom:4px solid var(--acc); }
+  header h1 { margin:0; font-size:20px; }
+  header small { color:#d1d5db; }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:20px; padding:20px; max-width:1100px; margin:auto; }
+  section { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; }
+  section.estoque { border-top:4px solid var(--amb); }
+  section.mesas { border-top:4px solid var(--teal); }
+  h2 { margin:0 0 10px; font-size:17px; }
+  h3 { margin:16px 0 6px; font-size:13px; text-transform:uppercase; color:#6b7280; }
+  form { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+  input, select, button { padding:7px 9px; font-size:14px; border:1px solid #d1d5db; border-radius:6px; }
+  input { flex:1 1 90px; min-width:0; }
+  button { background:var(--car); color:#fff; border:none; cursor:pointer; }
+  button.sec { background:#e5e7eb; color:var(--car); }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); }
+  th { font-size:12px; color:#6b7280; }
+  .tag { padding:2px 8px; border-radius:10px; font-size:12px; font-weight:600; }
+  .livre { background:#dcfce7; color:#166534; } .ocupada { background:#fee2e2; color:#991b1b; } .reservada { background:#fef3c7; color:#92400e; }
+  .baixo { color:#b91c1c; font-weight:600; }
+  .msg { min-height:18px; font-size:13px; margin:6px 0; }
+  .msg.erro { color:#b91c1c; } .msg.ok { color:#166534; }
+  .acoes button { padding:3px 7px; font-size:12px; margin-right:2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sistema de Restaurante</h1>
+  <small>Frontend dos microsserviços de Estoque e Mesas</small>
+</header>
+
+<main>
+  <!-- ================= ESTOQUE ================= -->
+  <section class="estoque">
+    <h2>Estoque</h2>
+    <div id="msgEstoque" class="msg"></div>
+
+    <h3>Cadastrar item</h3>
+    <form id="formItem">
+      <input name="nome" placeholder="Nome" required>
+      <input name="quantidade" type="number" step="any" min="0" placeholder="Qtd">
+      <input name="unidade" placeholder="Unidade (kg, un)">
+      <input name="limite_minimo" type="number" step="any" min="0" placeholder="Limite mín.">
+      <button>Cadastrar</button>
+    </form>
+
+    <h3>Itens <button class="sec" id="btnTodos">Todos</button> <button class="sec" id="btnBaixo">Estoque baixo</button></h3>
+    <table>
+      <thead><tr><th>Item</th><th>Qtd</th><th>Mín.</th><th>Ações</th></tr></thead>
+      <tbody id="listaItens"></tbody>
+    </table>
+  </section>
+
+  <!-- ================= MESAS ================= -->
+  <section class="mesas">
+    <h2>Mesas</h2>
+    <div id="msgMesas" class="msg"></div>
+
+    <h3>Cadastrar mesa</h3>
+    <form id="formMesa">
+      <input name="numero" type="number" min="1" placeholder="Número" required>
+      <input name="capacidade" type="number" min="1" placeholder="Capacidade" required>
+      <button>Cadastrar</button>
+    </form>
+
+    <h3>Buscar por número</h3>
+    <form id="formBuscaMesa">
+      <input name="numero" type="number" min="1" placeholder="Número" required>
+      <button class="sec">Buscar</button>
+    </form>
+
+    <h3>Mesas <button class="sec" id="btnMesasTodas">Todas</button> <button class="sec" id="btnMesasLivres">Disponíveis</button></h3>
+    <table>
+      <thead><tr><th>Nº</th><th>Lugares</th><th>Status</th><th>Ações</th></tr></thead>
+      <tbody id="listaMesas"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+  // >>> Troque pelas URLs publicadas na nuvem (sem barra no final) <<<
+  const ESTOQUE_URL = 'http://localhost:3001';
+  const MESAS_URL   = 'http://localhost:3002';
+
+  async function api(base, caminho, metodo = 'GET', corpo) {
+    const r = await fetch(base + caminho, {
+      method: metodo,
+      headers: corpo ? { 'Content-Type': 'application/json' } : undefined,
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+    if (r.status === 204) return null;
+    const dados = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(dados.erro || 'Erro ' + r.status);
+    return dados;
+  }
+  function aviso(id, texto, ok) {
+    const el = document.getElementById(id);
+    el.textContent = texto; el.className = 'msg ' + (ok ? 'ok' : 'erro');
+  }
+  function celula(tr, texto, classe) {
+    const td = document.createElement('td'); td.textContent = texto;
+    if (classe) td.className = classe; tr.appendChild(td); return td;
+  }
+  function botao(texto, fn) {
+    const b = document.createElement('button'); b.className = 'sec'; b.textContent = texto; b.onclick = fn; return b;
+  }
+  const dadosForm = (form) => Object.fromEntries([...new FormData(form)].filter(([, v]) => v !== ''));
+
+  // ---------------- ESTOQUE ----------------
+  async function listarItens(baixo = false) {
+    try {
+      const itens = await api(ESTOQUE_URL, baixo ? '/estoque/baixo' : '/estoque');
+      const tbody = document.getElementById('listaItens'); tbody.innerHTML = '';
+      itens.forEach((i) => {
+        const tr = document.createElement('tr');
+        celula(tr, i.nome + ' (' + i.unidade + ')');
+        celula(tr, i.quantidade, i.estoque_baixo ? 'baixo' : '');
+        celula(tr, i.limite_minimo);
+        const td = document.createElement('td'); td.className = 'acoes';
+        td.append(
+          botao('+', () => alterarQtd(i.id, 'adicionar')),
+          botao('-', () => alterarQtd(i.id, 'remover')),
+          botao('Disp.?', () => verificar(i.id))
+        );
+        tr.appendChild(td); tbody.appendChild(tr);
+      });
+      if (!itens.length) aviso('msgEstoque', 'Nenhum item encontrado.', true);
+    } catch (e) { aviso('msgEstoque', e.message, false); }
+  }
+  async function alterarQtd(id, operacao) {
+    const q = prompt('Quantidade a ' + operacao + ':'); if (!q) return;
+    try { await api(ESTOQUE_URL, `/estoque/${id}/${operacao}`, 'PATCH', { quantidade: Number(q) }); aviso('msgEstoque', 'Estoque atualizado.', true); listarItens(); }
+    catch (e) { aviso('msgEstoque', e.message, false); }
+  }
+  async function verificar(id) {
+    const q = prompt('Quantidade necessária:'); if (!q) return;
+    try {
+      const r = await api(ESTOQUE_URL, `/estoque/${id}/disponibilidade?quantidade=${encodeURIComponent(q)}`);
+      aviso('msgEstoque', `${r.nome}: ${r.disponivel ? 'disponível' : 'indisponível'} (há ${r.quantidade_disponivel}).`, r.disponivel);
+    } catch (e) { aviso('msgEstoque', e.message, false); }
+  }
+  document.getElementById('formItem').onsubmit = async (ev) => {
+    ev.preventDefault();
+    try { await api(ESTOQUE_URL, '/estoque', 'POST', dadosForm(ev.target)); ev.target.reset(); aviso('msgEstoque', 'Item cadastrado.', true); listarItens(); }
+    catch (e) { aviso('msgEstoque', e.message, false); }
+  };
+  document.getElementById('btnTodos').onclick = () => listarItens(false);
+  document.getElementById('btnBaixo').onclick = () => listarItens(true);
+
+  // ---------------- MESAS ----------------
+  function mostrarMesas(mesas) {
+    const tbody = document.getElementById('listaMesas'); tbody.innerHTML = '';
+    mesas.forEach((m) => {
+      const tr = document.createElement('tr');
+      celula(tr, m.numero); celula(tr, m.capacidade);
+      const tdS = document.createElement('td'); const tag = document.createElement('span');
+      tag.className = 'tag ' + m.status; tag.textContent = m.status; tdS.appendChild(tag); tr.appendChild(tdS);
+      const td = document.createElement('td'); td.className = 'acoes';
+      ['livre', 'ocupada', 'reservada'].filter((s) => s !== m.status).forEach((s) =>
+        td.appendChild(botao(s, () => mudarStatus(m.id, s))));
+      td.appendChild(botao('Excluir', () => excluirMesa(m.id)));
+      tr.appendChild(td); tbody.appendChild(tr);
+    });
+  }
+  async function listarMesas(somenteLivres = false) {
+    try {
+      const mesas = await api(MESAS_URL, somenteLivres ? '/mesas/disponiveis' : '/mesas');
+      mostrarMesas(mesas);
+      if (!mesas.length) aviso('msgMesas', 'Nenhuma mesa encontrada.', true);
+    } catch (e) { aviso('msgMesas', e.message, false); }
+  }
+  async function mudarStatus(id, status) {
+    try { await api(MESAS_URL, `/mesas/${id}/status`, 'PATCH', { status }); listarMesas(); }
+    catch (e) { aviso('msgMesas', e.message, false); }
+  }
+  async function excluirMesa(id) {
+    if (!confirm('Excluir esta mesa?')) return;
+    try { await api(MESAS_URL, `/mesas/${id}`, 'DELETE'); aviso('msgMesas', 'Mesa excluída.', true); listarMesas(); }
+    catch (e) { aviso('msgMesas', e.message, false); }
+  }
+  document.getElementById('formMesa').onsubmit = async (ev) => {
+    ev.preventDefault();
+    try { await api(MESAS_URL, '/mesas', 'POST', dadosForm(ev.target)); ev.target.reset(); aviso('msgMesas', 'Mesa cadastrada.', true); listarMesas(); }
+    catch (e) { aviso('msgMesas', e.message, false); }
+  };
+  document.getElementById('formBuscaMesa').onsubmit = async (ev) => {
+    ev.preventDefault();
+    try { const m = await api(MESAS_URL, '/mesas/' + ev.target.numero.value); mostrarMesas([m]); aviso('msgMesas', '', true); }
+    catch (e) { aviso('msgMesas', e.message, false); }
+  };
+  document.getElementById('btnMesasTodas').onclick = () => listarMesas(false);
+  document.getElementById('btnMesasLivres').onclick = () => listarMesas(true);
+
+  listarItens(); listarMesas();
+</script>
+</body>
+</html>
