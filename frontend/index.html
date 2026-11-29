@@ -88,9 +88,9 @@
 </main>
 
 <script>
-  // >>> Troque pelas URLs publicadas na nuvem (sem barra no final) <<<
-  const ESTOQUE_URL = 'http://localhost:3001';
-  const MESAS_URL   = 'http://localhost:3002';
+  // URLs dos serviços publicados no Render
+  const ESTOQUE_URL = 'https://estoque-service-ian.onrender.com';
+  const MESAS_URL   = 'https://mesas-service-ian.onrender.com';
 
   async function api(base, caminho, metodo = 'GET', corpo) {
     const r = await fetch(base + caminho, {
